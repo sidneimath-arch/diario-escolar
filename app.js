@@ -8,8 +8,8 @@
   const f1 = n => n == null ? '–' : n.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }), pct = n => n == null ? '–' : Math.round(n * 100) + '%';
   const dataBR = iso => iso.split('-').reverse().join('/'), hoje = () => { const d = new Date(); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-'); };
   const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem('diario.' + k); localStorage.setItem('diario.' + k, v); } catch (e) { return null; } };
-  const ICONES = { painel: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', chamada: '<path d="M4 6l2 2 3-4M4 14l2 2 3-4M13 6h8M13 14h8M13 20h8"/>', notas: '<path d="M4 20l1-5L16 4l4 4L9 19zM14 6l4 4"/>', conteudo: '<path d="M4 5h7a2 2 0 012 2v13a2 2 0 00-2-2H4zM22 5h-7a2 2 0 00-2 2v13a2 2 0 012-2h7z"/>', consolidado: '<path d="M6 2h9l4 4v16H6zM9 11h7M9 15h7M9 19h7M9 7h3"/>', alunos: '<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M17 5a4 4 0 010 7M19 15c2 1 3 3 3 6"/>', ajustes: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>' };
-  const SECOES = { painel: 'Painel', chamada: 'Chamada', notas: 'Notas', conteudo: 'Conteúdo', consolidado: 'Consolidado', alunos: 'Alunos', ajustes: 'Ajustes' };
+  const ICONES = { painel: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', chamada: '<path d="M4 6l2 2 3-4M4 14l2 2 3-4M13 6h8M13 14h8M13 20h8"/>', notas: '<path d="M4 20l1-5L16 4l4 4L9 19zM14 6l4 4"/>', conteudo: '<path d="M4 5h7a2 2 0 012 2v13a2 2 0 00-2-2H4zM22 5h-7a2 2 0 00-2 2v13a2 2 0 012-2h7z"/>', consolidado: '<path d="M6 2h9l4 4v16H6zM9 11h7M9 15h7M9 19h7M9 7h3"/>', provas: '<path d="M5 2h9l5 5v15H5zM14 2v5h5M8 12l2 2-2 2M12 16h4"/>', alunos: '<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M17 5a4 4 0 010 7M19 15c2 1 3 3 3 6"/>', ajustes: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>' };
+  const SECOES = { painel: 'Painel', chamada: 'Chamada', notas: 'Notas', conteudo: 'Conteúdo', consolidado: 'Consolidado', provas: 'Provas', alunos: 'Alunos', ajustes: 'Ajustes' };
   let d = null, estado = { turmas: [] }, turma = null, calc = null, secao = 'painel', tri = 0, dia = null, busca = '', rede = { estado: 'parado' }, ocupado = false, adiado = false;
 
   /* ---------- estado ---------- */
@@ -48,7 +48,7 @@
   const abasTri = () => `<div class="abas" role="group" aria-label="Trimestre">${TRI.map((t, i) => `<button type="button" data-tri="${i}" aria-pressed="${i === tri}">${t}</button>`).join('')}</div>`;
   function desenhar() {
     adiado = false; const y = window.scrollY; /* sempre com o estado mais novo */
-    if (!turma && secao !== 'ajustes') tela.innerHTML = boasVindas(); else tela.innerHTML = { painel, chamada, notas, conteudo, consolidado, alunos, ajustes }[secao]();
+    if (!turma && secao !== 'ajustes') tela.innerHTML = boasVindas(); else tela.innerHTML = { painel, chamada, notas, conteudo, consolidado, provas: telaProvas.html, alunos, ajustes }[secao]();
     window.scrollTo(0, y); const s = tela.querySelector('.dias [aria-pressed=true]'); if (s) s.parentNode.scrollLeft = s.offsetLeft - s.parentNode.clientWidth / 2;
   }
   const boasVindas = () => `<div class="cartao"><h1 class="sobe">Bem-vindo ao Diário Escolar</h1><p>Conecte o app à sua planilha uma vez, com internet. Depois ele funciona offline e envia os lançamentos quando a conexão voltar.</p>${conexao()}</div>`;
@@ -171,7 +171,7 @@
     fechar: () => janela.close(), sincronizar: () => sincronizar(true), novaTurma,
     async conectar() {
       const c = A.lerCodigo($('#codigo').value); if (!c) return avisar('Código inválido. Copie de novo o texto inteiro da planilha.');
-      usar(await A.mutar(() => ({ conexao: c }))); rede = { estado: 'parado' }; if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); avisar('Conectando…'); desenhar(); await sincronizar(true);
+      usar(await A.mutar(() => ({ conexao: c }))); rede = { estado: 'parado' }; if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); avisar('Conectando…'); desenhar(); await sincronizar(true); telaProvas.sincronizar();
     },
     async desconectar() { if (!confirm(d.fila.length ? `Há ${d.fila.length} lançamento(s) ainda não enviado(s). Eles continuam neste aparelho. Desconectar mesmo assim?` : 'Desconectar este aparelho da planilha? Os dados já baixados continuam aqui.')) return; usar(await A.mutar(() => ({ conexao: null }))); rede = { estado: 'parado' }; cabecalho(); desenhar(); },
     async novaAula() {
@@ -216,6 +216,8 @@
     imprimir() { const t = document.title; document.title = nomeArquivo(); addEventListener('afterprint', () => { document.title = t; }, { once: true }); window.print(); },
     importar: () => $('#arquivo').click()
   };
+  const telaProvas = window.criarTelaProvas({ esc, avisar, formulario, janela, tela, pref, baixar, hoje, dataBR, novoId: N.novoId, turma: () => turma, conexao: () => d && d.conexao, desenhar: () => { if (secao === 'provas') desenhar(); }, redesenhar: () => { if (secao === 'provas' && turma && !digitando()) desenhar(); else if (secao === 'provas') adiado = true; } });
+  Object.assign(acoes, telaProvas.acoes);
   document.addEventListener('click', async e => {
     const b = e.target.closest('button,[data-aluno]'); if (!b) return; const s = b.dataset;
     try {
