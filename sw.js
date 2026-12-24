@@ -1,5 +1,5 @@
 /* Guarda o app no aparelho para abrir sem internet. Mude VERSAO ao publicar alterações. */
-const VERSAO = 'diario-v1';
+const VERSAO = 'diario-v2';
 const ARQUIVOS = ['./', 'index.html', 'estilo.css', 'nucleo.js', 'armazem.js', 'graficos.js', 'app.js', 'manifest.webmanifest', 'icone-192.png', 'icone-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(VERSAO).then(c => c.addAll(ARQUIVOS.map(a => new Request(a, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n.startsWith('diario-') && n !== VERSAO).map(n => caches.delete(n)))).then(() => self.clients.claim())));

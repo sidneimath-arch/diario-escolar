@@ -8,6 +8,8 @@
   const novoId = () => (Date.now().toString(36) + '-' + Array.from({ length: 4 }, () => Math.floor(Math.random() * 1e9).toString(36)).join('')).slice(0, 50);
 
   function totalTri(t) { if (!t) return null; const v = CAMPOS.map(c => t[c]).filter(eh); return v.length ? r2(v.reduce((a, b) => a + b, 0)) : null; }
+  /** Período do aluno na turma, com os dois dias incluídos. Sem data de entrada: desde o início. Sem data de saída: continua. */
+  const noPeriodo = (a, dia) => (!a.entrou || dia >= a.entrou) && (!a.saiu || dia <= a.saiu);
   const media = l => l.length ? l.reduce((a, b) => a + b, 0) / l.length : null;
 
   /** Mesmas contas da aba BASE_ALUNOS e do PAINEL. */
@@ -15,19 +17,20 @@
     const p = turma.params, maxTri = turma.tris.map(t => CAMPOS.reduce((s, c) => s + (t.pesos[c] || 0), 0)), maxAno = r2(maxTri.reduce((a, b) => a + b, 0));
     const aulas = turma.tris.map(t => t.dias.length * p.aulasDia);
     const alunos = turma.alunos.map((a, ordem) => {
+      const saiu = !!a.saiu, conta = d => noPeriodo(a, d);
       const tri = a.tris.map(totalTri), comNota = tri.filter(eh), mat = a.tris.filter(Boolean).length;
       const total = comNota.length ? r2(comNota.reduce((x, y) => x + y, 0)) : null;
-      const faltas = a.tris.reduce((s, t) => s + (t ? t.faltas.length : 0), 0) * p.aulasDia;
-      const cursadas = a.tris.reduce((s, t, i) => s + (t ? aulas[i] : 0), 0);
-      const freq = cursadas ? 1 - faltas / cursadas : null, completo = comNota.length === 3;
-      const situacao = mat < 3 ? 'Matrícula parcial' : !completo ? 'Em curso' : total >= p.media ? 'Aprovado' : 'Abaixo da média';
-      const notaBaixa = completo && total < p.media, freqBaixa = freq != null && freq < p.freqMin;
-      const pendentes = []; a.tris.forEach((t, i) => { if (t) CAMPOS.forEach(c => { if (!eh(t[c]) && turma.tris[i].pesos[c] > 0) pendentes.push({ tri: i, campo: c }); }); });
-      return { nome: a.nome, obs: a.obs || '', ordem, tri, total, faltas, cursadas, freq, completo, situacao, notaBaixa, freqBaixa, pendentes,
-        risco: completo && (notaBaixa || freqBaixa), falta: total == null ? null : Math.max(0, r2(p.media - total)), evolucao: completo ? r2(tri[2] - tri[0]) : null,
+      const faltas = a.tris.reduce((s, t) => s + (t ? t.faltas.filter(conta).length : 0), 0) * p.aulasDia;
+      const cursadas = a.tris.reduce((s, t, i) => s + (t ? turma.tris[i].dias.filter(conta).length : 0), 0) * p.aulasDia;
+      const freq = cursadas ? 1 - faltas / cursadas : null, completo = !saiu && comNota.length === 3;
+      const situacao = saiu ? 'Transferido' : mat < 3 ? 'Matrícula parcial' : !completo ? 'Em curso' : total >= p.media ? 'Aprovado' : 'Abaixo da média';
+      const notaBaixa = completo && total < p.media, freqBaixa = !saiu && freq != null && freq < p.freqMin;
+      const pendentes = []; if (!saiu) a.tris.forEach((t, i) => { if (t) CAMPOS.forEach(c => { if (!eh(t[c]) && turma.tris[i].pesos[c] > 0) pendentes.push({ tri: i, campo: c }); }); });
+      return { nome: a.nome, obs: a.obs || '', entrou: a.entrou || null, saiu: a.saiu || null, ordem, tri, total, faltas, cursadas, freq, completo, situacao, notaBaixa, freqBaixa, pendentes,
+        risco: completo && (notaBaixa || freqBaixa), falta: total == null || saiu ? null : Math.max(0, r2(p.media - total)), evolucao: completo ? r2(tri[2] - tri[0]) : null,
         motivo: !completo ? '' : notaBaixa && freqBaixa ? 'Nota e frequência' : notaBaixa ? 'Nota abaixo da média' : freqBaixa ? 'Frequência abaixo do mínimo' : '' };
     });
-    const comp = alunos.filter(a => a.completo), class_ = comp.slice().sort((a, b) => b.total - a.total || a.ordem - b.ordem);
+    const comp = alunos.filter(a => a.completo), ativos = alunos.filter(a => !a.saiu), class_ = comp.slice().sort((a, b) => b.total - a.total || a.ordem - b.ordem);
     class_.forEach((a, i) => { a.posicao = i + 1; });
     const conta = s => alunos.filter(a => a.situacao === s).length;
     const tris = turma.tris.map((t, i) => {
@@ -37,13 +40,15 @@
     });
     const passo = maxAno / 6, faixas = [[0, 2], [2, 3], [3, 4], [4, 5], [5, 7]].map(([a, b]) => ({ de: a * passo, ate: b * passo, n: comp.filter(x => x.total >= a * passo - 1e-9 && (b === 7 || x.total < b * passo - 1e-9)).length }));
     return { alunos, classificacao: class_, tris, maxAno, faixas,
-      kpi: { mediaTurma: media(comp.map(a => a.total)), completos: comp.length, aprovados: conta('Aprovado'), taxa: comp.length ? conta('Aprovado') / comp.length : null, abaixo: conta('Abaixo da média'), emCurso: conta('Em curso'), parcial: conta('Matrícula parcial'),
-        quase: alunos.filter(a => a.situacao === 'Abaixo da média' && a.falta <= 2).length, freqMedia: media((comp.length ? comp : alunos).map(a => a.freq).filter(eh)), freqBaixa: (comp.length ? comp : alunos).filter(a => a.freqBaixa).length, atencao: alunos.filter(a => a.risco).length },
+      kpi: { mediaTurma: media(comp.map(a => a.total)), completos: comp.length, aprovados: conta('Aprovado'), taxa: comp.length ? conta('Aprovado') / comp.length : null, abaixo: conta('Abaixo da média'), emCurso: conta('Em curso'), parcial: conta('Matrícula parcial'), transferidos: conta('Transferido'),
+        quase: alunos.filter(a => a.situacao === 'Abaixo da média' && a.falta <= 2).length, freqMedia: media((comp.length ? comp : ativos).map(a => a.freq).filter(eh)), freqBaixa: (comp.length ? comp : ativos).filter(a => a.freqBaixa).length, atencao: alunos.filter(a => a.risco).length },
       atencao: comp.filter(a => a.risco).sort((a, b) => a.total - b.total || b.ordem - a.ordem) };
   }
 
   const acha = (t, n) => t.alunos.find(a => a.nome === n);
   const matriculaVazia = () => ({ trab: null, teste: null, prova: null, faltas: [] });
+  /** Só sai de vez quem foi cadastrado por engano: sem nota e sem falta em nenhum trimestre. */
+  const podeExcluir = a => a.tris.every(t => !t || (!t.faltas.length && CAMPOS.every(c => t[c] == null)));
   /** Aplica um lançamento ao estado (altera o objeto recebido). Lançamentos sem alvo são ignorados. */
   function aplicar(estado, op) {
     if (op.tipo === 'turma') {
@@ -61,7 +66,9 @@
       case 'obs': if (a) a.obs = op.valor; break;
       case 'param': t.params[op.campo] = op.valor; break;
       case 'peso': tri.pesos[op.campo] = op.valor; break;
-      case 'aluno': { let n = acha(t, op.nome); if (!n) { n = { nome: op.nome, obs: '', tris: [null, null, null] }; t.alunos.push(n); } op.tris.forEach(i => { if (!n.tris[i]) n.tris[i] = matriculaVazia(); }); break; }
+      case 'aluno': { let n = acha(t, op.nome); if (!n) { n = { nome: op.nome, obs: '', entrou: op.entrou || null, saiu: null, tris: [null, null, null] }; t.alunos.push(n); } op.tris.forEach(i => { if (!n.tris[i]) n.tris[i] = matriculaVazia(); }); break; }
+      case 'periodo': if (a) a[op.campo] = op.valor; break;
+      case 'excluir': if (a && podeExcluir(a)) t.alunos = t.alunos.filter(x => x !== a); break;
       case 'renomear': if (a && !acha(t, op.valor)) a.nome = op.valor; break;
     }
     return estado;
@@ -69,7 +76,7 @@
   /** Estado visível = última leitura da planilha + tudo o que ainda não foi confirmado. */
   const montar = (base, fila) => fila.reduce(aplicar, copia(base || { turmas: [] }));
   const chave = o => [o.turma, o.tipo, o.aluno, o.tri, o.campo, o.data].join('|');
-  const JUNTA = ['nota', 'falta', 'conteudo', 'obs', 'param', 'peso'];
+  const JUNTA = ['nota', 'falta', 'conteudo', 'obs', 'param', 'peso', 'periodo'];
   const igual = (a, b) => (a === '' || a == null ? null : a) === (b === '' || b == null ? null : b);
   /** Põe na fila. Se o mesmo dado já espera envio, junta os dois e mantém o valor original da planilha. */
   function enfileirar(fila, op) {
@@ -77,7 +84,7 @@
     if (JUNTA.includes(op.tipo)) {
       const i = fila.findIndex(o => !o.enviando && !o.incerto && chave(o) === chave(op));
       if (i >= 0) {
-        const barreira = fila.slice(i + 1).some(o => o.turma === op.turma && (o.tipo === 'renomear' || o.tipo === 'dia'));
+        const barreira = fila.slice(i + 1).some(o => o.turma === op.turma && ['renomear', 'dia', 'excluir'].includes(o.tipo));
         if (!barreira) { const antes = fila[i].anterior; if (igual(antes, op.valor) || (op.tipo === 'falta' && !!antes === !!op.valor)) fila.splice(i, 1); else fila[i] = Object.assign({}, op, { anterior: antes }); return fila; }
       }
     }
@@ -94,5 +101,5 @@
   }
   /** "8,5" vira 8.5; vazio vira null; inválido vira undefined. */
   function lerNota(txt, max) { const s = String(txt).trim().replace(',', '.'); if (!s) return null; if (!/^\d{1,3}(\.\d{1,2})?$/.test(s)) return undefined; const n = Number(s); return n <= max + 1e-9 ? n : undefined; }
-  return { CAMPOS, calcular, aplicar, montar, enfileirar, receber, lerNota, novoId, totalTri, copia, matriculaVazia };
+  return { CAMPOS, calcular, aplicar, montar, enfileirar, receber, lerNota, novoId, totalTri, copia, matriculaVazia, noPeriodo, podeExcluir };
 });
