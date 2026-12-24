@@ -1,4 +1,4 @@
-/* Monta o PDF do consolidado no próprio aparelho, sem internet e sem biblioteca. Uma folha A4 em pé. */
+/* Monta o PDF do consolidado no próprio aparelho, sem internet e sem biblioteca. Uma folha A4, em pé ou deitada. */
 (function (raiz, fabrica) { if (typeof module === 'object') module.exports = fabrica(); else raiz.PDF = fabrica(); })(this, function () {
   'use strict';
   /* larguras da fonte Helvetica, do espaço ao ~, em milésimos do tamanho da letra */
@@ -10,16 +10,16 @@
   const n = x => String(Math.round(x * 100) / 100), pdfTxt = t => '(' + t.replace(/[\\()]/g, '\\$&') + ')';
 
   /** c: { titulo, cabecalho: [linhas], colunas: [nomes], linhas: [[células]] }, como em Nucleo.consolidado. brasao: bytes de um JPEG. */
-  function consolidado(c, brasao, tamBrasao) {
-    const L = 595.28, H = 841.89, m = 30, o = [], W = L - 2 * m;
+  function consolidado(c, brasao, tamBrasao, deitada) {
+    const [L, H] = deitada ? [841.89, 595.28] : [595.28, 841.89], m = deitada ? 24 : 30, o = [], W = L - 2 * m;
     const texto = (t, x, y, tam, { fonte = 'F1', max = 1e9, meio = false, vira = false } = {}) => { t = letras(t); const w = largura(t, tam); if (w > max) tam *= max / w; const d = meio ? Math.min(w, max) / 2 : 0; o.push(`BT /${fonte} ${n(tam)} Tf ${vira ? `0 1 -1 0 ${n(x)} ${n(y)}` : `1 0 0 1 ${n(x - d)} ${n(y)}`} Tm ${pdfTxt(t)} Tj ET`); };
     const linha = (x1, y1, x2, y2) => o.push(`${n(x1)} ${n(y1)} m ${n(x2)} ${n(y2)} l S`);
-    let y = H - m; const hb = 78, wb = hb * tamBrasao[0] / tamBrasao[1], xt = m + 24 + wb + 28;
+    let y = H - m; const hb = deitada ? 66 : 78, wb = hb * tamBrasao[0] / tamBrasao[1], xt = m + 24 + wb + 28;
     o.push('0 G 0 g 0.6 w', `q ${n(wb)} 0 0 ${n(hb)} ${n(m + 24)} ${n(y - hb)} cm /Im1 Do Q`);
-    texto(c.titulo, xt, y - 15, 16, { fonte: 'F2', max: L - m - xt }); c.cabecalho.forEach((t, i) => texto(t, xt, y - 32 - i * 14, 10, { max: L - m - xt }));
-    y -= 96;
-    const fixas = [22, 0, 32, 32, 32, 38, 38, 92], larg = fixas.map(x => x || W - fixas.reduce((a, b) => a + b, 0)), xs = larg.reduce((a, w) => a.concat(a[a.length - 1] + w), [m]);
-    const hc = 40, h = Math.min(16.5, (y - hc - m) / Math.max(1, c.linhas.length)), tam = Math.min(9.5, h * .62), topo = y - hc;
+    const lh = deitada ? 12.5 : 14; texto(c.titulo, xt, y - 15, 16, { fonte: 'F2', max: L - m - xt }); c.cabecalho.forEach((t, i) => texto(t, xt, y - 18 - (i + 1) * lh, 10, { max: L - m - xt }));
+    y -= deitada ? 74 : 96;
+    const fixas = deitada ? [30, 0, 56, 56, 56, 62, 62, 130] : [22, 0, 32, 32, 32, 38, 38, 92], larg = fixas.map(x => x || W - fixas.reduce((a, b) => a + b, 0)), xs = larg.reduce((a, w) => a.concat(a[a.length - 1] + w), [m]);
+    const hc = deitada ? 36 : 40, h = Math.min(16.5, (y - hc - m) / Math.max(1, c.linhas.length)), tam = Math.min(9.5, h * .68), topo = y - hc;
     c.colunas.forEach((t, j) => { const cx = xs[j] + larg[j] / 2; if (j >= 2 && j <= 6) texto(t, cx + 3.4, topo + 6, 9.5, { vira: true, max: hc - 8 }); else if (j === 1) texto(t, xs[j] + 5, topo + 6, 9.5, { fonte: 'F2' }); else texto(t, cx, topo + 6, 9.5, { meio: true, max: larg[j] - 4 }); });
     linha(m, topo, L - m, topo);
     c.linhas.forEach((l, i) => { const b = topo - (i + 1) * h, base = b + h / 2 - tam * .36; l.forEach((t, j) => { if (t !== '') j === 1 ? texto(t, xs[1] + 5, base, tam, { max: larg[1] - 8 }) : texto(t, xs[j] + larg[j] / 2, base, tam, { meio: true, max: larg[j] - 4 }); }); linha(m, b, L - m, b); });

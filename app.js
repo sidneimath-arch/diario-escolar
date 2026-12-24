@@ -102,12 +102,14 @@
 
   /* ---------- consolidado ---------- */
   function consolidado() {
-    const c = N.consolidado(turma, calc);
-    return `<div class="linha entre sobe naoImprime"><h1>Consolidado</h1><div class="linha"><button class="bt p" type="button" data-acao="salvarPDF">Salvar PDF</button><button class="bt" type="button" data-acao="imprimir">Imprimir</button></div></div>
+    const c = N.consolidado(turma, calc), p = paisagem();
+    /* margem 0: sem espaço para o navegador escrever data, título e endereço; a folha traz a própria margem */
+    return `<style>@page{size:A4 ${p ? 'landscape' : 'portrait'};margin:0}</style><div class="linha entre sobe naoImprime"><h1>Consolidado</h1><div class="linha"><div class="abas" role="group" aria-label="Posição da folha"><button type="button" data-folha="retrato" aria-pressed="${!p}">Retrato</button><button type="button" data-folha="paisagem" aria-pressed="${p}">Paisagem</button></div><button class="bt p" type="button" data-acao="salvarPDF">Salvar PDF</button><button class="bt" type="button" data-acao="imprimir">Imprimir</button></div></div>
     <p class="mudo naoImprime">Escola, professor, disciplina, turma, série e ano vêm de Ajustes.</p>
-    <section class="folha"><header><img src="brasao.jpg" width="213" height="271" alt="Brasão do Estado do Rio de Janeiro"><div><h2>${esc(c.titulo)}</h2>${c.cabecalho.map(x => `<p>${esc(x)}</p>`).join('')}</div></header>
+    <section class="folha${p ? ' deitada' : ''}" style="--n:${Math.max(1, c.linhas.length)}"><header><img src="brasao.jpg" width="213" height="271" alt="Brasão do Estado do Rio de Janeiro"><div><h2>${esc(c.titulo)}</h2>${c.cabecalho.map(x => `<p>${esc(x)}</p>`).join('')}</div></header>
     <div class="rola"><table><thead><tr>${c.colunas.map((x, i) => `<th class="${i === 1 ? 'e' : i > 1 && i < 7 ? 'vira' : ''}"><span>${esc(x)}</span></th>`).join('')}</tr></thead><tbody>${c.linhas.map(l => `<tr>${l.map((x, i) => `<td${i === 1 ? ' class="e"' : ''}>${esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${c.linhas.length ? '' : '<p>Nenhum aluno nesta turma.</p>'}</section>`;
   }
+  const paisagem = () => pref('folha') === 'paisagem';
   const nomeArquivo = () => ['Consolidado', turma.params.turma, turma.params.disciplina, turma.params.ano].filter(Boolean).join(' - ').replace(/[\\/:*?"<>|\x00-\x1f]/g, '-');
   function baixar(blob, nome) { const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = nome; a.click(); setTimeout(() => URL.revokeObjectURL(u), 60000); }
 
@@ -210,7 +212,7 @@
       const id = 'turma-' + N.novoId(); pref('turma', id); janela.close(); secao = 'painel'; await lancar({ tipo: 'turma', turma: id, params: p, pesos: ps, alunos: nomes }); avisar('Turma criada no aparelho. A planilha dela será criada no envio.');
     },
     exportar: () => baixar(new Blob([JSON.stringify({ formato: 'diario-escolar', versao: 1, base: d.base, fila: d.fila, problemas: d.problemas })], { type: 'application/json' }), `diario-copia-${hoje()}.json`),
-    async salvarPDF() { const c = N.consolidado(turma, calc), nome = nomeArquivo() + '.pdf', r = await fetch('brasao.jpg'); if (!r.ok) throw new Error('não encontrei o brasão. Abra o app com internet uma vez.'); baixar(new Blob([window.PDF.consolidado(c, new Uint8Array(await r.arrayBuffer()), [213, 271])], { type: 'application/pdf' }), nome); avisar(`PDF salvo: ${nome}`); },
+    async salvarPDF() { const c = N.consolidado(turma, calc), nome = nomeArquivo() + '.pdf', r = await fetch('brasao.jpg'); if (!r.ok) throw new Error('não encontrei o brasão. Abra o app com internet uma vez.'); baixar(new Blob([window.PDF.consolidado(c, new Uint8Array(await r.arrayBuffer()), [213, 271], paisagem())], { type: 'application/pdf' }), nome); avisar(`PDF salvo: ${nome}`); },
     imprimir() { const t = document.title; document.title = nomeArquivo(); addEventListener('afterprint', () => { document.title = t; }, { once: true }); window.print(); },
     importar: () => $('#arquivo').click()
   };
@@ -218,6 +220,7 @@
     const b = e.target.closest('button,[data-aluno]'); if (!b) return; const s = b.dataset;
     try {
       if (s.ir) { secao = s.ir; cabecalho(); desenhar(); window.scrollTo(0, 0); tela.focus({ preventScroll: true }); }
+      else if (s.folha) { pref('folha', s.folha); desenhar(); tela.querySelector(`[data-folha=${s.folha}]`).focus(); }
       else if (s.tri) { tri = +s.tri; dia = null; desenhar(); } else if (s.dia) { dia = s.dia; desenhar(); }
       else if (s.falta) { b.disabled = true; const a = turma.alunos.find(x => x.nome === s.falta), f = !a.tris[tri].faltas.includes(dia); try { await lancar({ tipo: 'falta', tri, aluno: s.falta, data: dia, valor: f, anterior: !f }, true); } finally { b.disabled = false; } if (!b.isConnected) return desenhar(); b.setAttribute('aria-pressed', f); b.lastElementChild.textContent = f ? 'Faltou' : 'Presente'; const l = naChamada(); $('#contagem').textContent = contagem(l.length, l.filter(x => x.tris[tri].faltas.includes(dia)).length); }
       else if (s.resolver) { const x = d.problemas.find(p => p.op.id === s.resolver); usar(await A.mutar(y => { const op = Object.assign({}, x.op, { id: N.novoId(), incerto: undefined }); if (x.estado === 'conflito') { op.anterior = x.atual; op.faltas = 99; op.lancados = 9999; } return { problemas: y.problemas.filter(p => p.op.id !== s.resolver), fila: s.como === 'app' ? N.enfileirar(y.fila, op) : y.fila }; })); cabecalho(); desenhar(); agendar(300); }
