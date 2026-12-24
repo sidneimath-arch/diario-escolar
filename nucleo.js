@@ -45,6 +45,14 @@
       atencao: comp.filter(a => a.risco).sort((a, b) => a.total - b.total || b.ordem - a.ordem) };
   }
 
+  /** Folha CONSOLIDADO da planilha: mesmo cabeçalho, mesmas colunas e "Reprovado" no lugar de "Abaixo da média". Tudo em texto, igual na tela, no papel e no PDF. */
+  function consolidado(turma, calc) {
+    const p = turma.params, um = x => x == null ? '' : x.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    return { titulo: `DIÁRIO DE CLASSE ${p.ano}`, cabecalho: [p.escola, p.professor && `PROFESSOR: ${p.professor}`, [p.disciplina && `DISCIPLINA: ${p.disciplina}`, `TURMA: ${p.turma}`].filter(Boolean).join('  '), p.serie].map(x => String(x || '').trim()).filter(Boolean),
+      colunas: ['Nº', 'Aluno', '1Trim', '2Trim', '3Trim', 'Total', 'Faltas', 'Situação'],
+      linhas: calc.alunos.map((a, i) => [String(i + 1), a.nome, ...a.tri.map(um), um(a.total), String(a.faltas), a.situacao === 'Abaixo da média' ? 'Reprovado' : a.situacao]) };
+  }
+
   /** Ordem alfabética sem acento, igual à do script (chaveNome_). */
   const chaveNome = n => String(n).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
   const ordenar = l => l.map((a, i) => [chaveNome(a.nome), i, a]).sort((x, y) => x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : x[1] - y[1]).map(x => x[2]);
@@ -104,5 +112,5 @@
   }
   /** "8,5" vira 8.5; vazio vira null; inválido vira undefined. */
   function lerNota(txt, max) { const s = String(txt).trim().replace(',', '.'); if (!s) return null; if (!/^\d{1,3}(\.\d{1,2})?$/.test(s)) return undefined; const n = Number(s); return n <= max + 1e-9 ? n : undefined; }
-  return { CAMPOS, calcular, aplicar, montar, enfileirar, receber, lerNota, novoId, totalTri, copia, matriculaVazia, noPeriodo, lancados, ordenar };
+  return { CAMPOS, calcular, aplicar, montar, enfileirar, receber, lerNota, novoId, totalTri, copia, matriculaVazia, noPeriodo, lancados, ordenar, consolidado };
 });
