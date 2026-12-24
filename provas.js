@@ -120,13 +120,29 @@
     const cortes = [...m.slice(a, z).matchAll(/\\question\b\s*(\[[^\]]*\])?/g)], vistas = new Map(); let vazias = 0, repetidas = 0;
     let cabeca = cortes.length ? comentarioFinal(t.slice(a, a + cortes[0].index)) : '';
     cortes.forEach((c, i) => {
-      const cru = t.slice(a + c.index + c[0].length, a + (i + 1 < cortes.length ? cortes[i + 1].index : z - a)), final = comentarioFinal(cru), etq = cabeca + '\n' + cru.split('\n').filter(l => /^\s*%/.test(l)).join('\n'); cabeca = final;
+      const cru = t.slice(a + c.index + c[0].length, a + (i + 1 < cortes.length ? cortes[i + 1].index : z - a)), final = comentarioFinal(cru), etq = cabeca + '\n' + cru.slice(0, cru.length - final.length).split('\n').filter(l => /^\s*%/.test(l)).join('\n'); cabeca = final;
       const tex = aparar(cru.slice(0, cru.length - final.length)); if (!/[\p{L}\d]/u.test(mascara(semSolucao(tex)).replace(/\\[A-Za-z]+/g, ''))) return void vazias++;
       const q = { id: identidade(tex), tex, origem: origem || '', certa: certaDeclarada(tex), defs: definicoes(pre, tex), avisos: [] }, n = etq.match(/%\s*(?:n[íi]vel|dificuldade)\s*[:=]\s*([^\n%]+)/i), s = etq.match(/%\s*assunto\s*[:=]\s*([^\n%]+)/i);
       if (n) q.nivel = n[1].trim(); if (s) q.assunto = s[1].trim(); conferir(q);
       const j = vistas.get(q.id); if (j) { repetidas++; if (!temSolucao(j.tex) && temSolucao(tex)) vistas.set(q.id, Object.assign(q, { nivel: q.nivel || j.nivel, assunto: q.assunto || j.assunto })); } else vistas.set(q.id, q);
     });
     return { questoes: [...vistas.values()], vazias, repetidas };
+  }
+  /** Um % logo depois de um número é quase sempre porcentagem, mas no LaTeX ele esconde o resto da linha. */
+  const porcento = t => { const m = mascara(t).split('\n'); return String(t).split('\n').some((l, i) => { const n = m[i].trimEnd().length, p = l.indexOf('%', n); return p > 0 && /\d\s?$/.test(l.slice(0, p)); }); };
+  /** Uma questão digitada: { tex, alts: [texto], certa, sol, figs: [nomes a pôr depois do enunciado] }. Devolve { q }, { varias } ou { erro, campo }. */
+  function novaQuestao(d) {
+    const cru = limpar(d.tex || '').trim(), sol = limpar(d.sol || '').trim(), alts = (d.alts || []).map((a, i) => String(a).trim().replace(new RegExp('^' + LETRAS[i] + '\\s*\\)\\s*', 'i'), '').replace(/\\[\s\S]|%/g, x => x === '%' ? '\\%' : x)), erro = (e, campo) => ({ erro: e, campo });
+    if (!cru) return erro('Escreva o enunciado da questão.', 'tex'); if (porcento(cru)) return erro('Para o sinal de porcentagem, escreva \\% no enunciado (exemplo: 20\\%).', 'tex'); if (porcento(sol)) return erro('Para o sinal de porcentagem, escreva \\% na resolução (exemplo: 20\\%).', 'sol');
+    let tex, defs = [];
+    if (/\\question\b|\\begin\{document\}/.test(mascara(cru))) { const l = lerQuestoes(cru, ''); if (l.questoes.length > 1) return { varias: l.questoes.length }; if (!l.questoes.length) return erro('Não achei uma questão neste texto.', 'tex'); tex = l.questoes[0].tex; defs = l.questoes[0].defs; } else tex = aparar(cru);
+    if (/^\[/.test(tex)) tex = '{}' + tex;   // "[ENEM 2019]" no começo seria lido como os pontos da questão
+    const n = alts.filter(Boolean).length; if (n && alts.slice(0, n).some(a => !a)) return erro('Preencha as alternativas em ordem, sem pular letra.', 'alt'); if (n === 1) return erro('Escreva ao menos duas alternativas.', 'alt');
+    let meio = (d.figs || []).map(f => `\n\\begin{center}\n\\includegraphics[width=0.5\\linewidth]{${f}}\n\\end{center}`).join(''); if (n) meio += '\n\\begin{enumerate}[a)]\n' + alts.slice(0, n).map(a => '\\item ' + (/^\[/.test(a) ? '{}' : '') + a).join('\n') + '\n\\end{enumerate}';
+    SOLUCAO.lastIndex = 0; const s = mascara(tex).search(/\\begin\{solution\*?\}/), i = s < 0 ? tex.length : s; tex = (tex.slice(0, i).trimEnd() + meio + '\n' + tex.slice(i)).trim();
+    if (sol) { if (temSolucao(tex)) return erro('A resolução já está no enunciado, entre \\begin{solution} e \\end{solution}. Deixe só uma.', 'sol'); tex += '\n' + (/\\begin\{solution\*?\}/.test(mascara(sol)) ? sol : `\\begin{solution}\n${sol}\n\\end{solution}`); }
+    const l = lista(tex); if (d.certa && (!l || LETRAS.indexOf(d.certa) >= l.itens.length)) return erro(l ? `A questão não tem a alternativa ${d.certa}.` : `Você marcou a alternativa ${d.certa}, mas a questão não tem alternativas.`, 'certa');
+    const q = conferir({ id: identidade(tex), tex, origem: '', certa: d.certa || certaDeclarada(tex), defs, avisos: [] }); return q.avisos.length ? erro(q.avisos[0], 'tex') : { q };
   }
   /** Linhas de comentário no fim do trecho: são o título da questão seguinte ("% Questão 5 ----"). */
   function comentarioFinal(t) { const x = t.match(/(?:\n[ \t]*(?:%[^\n]*)?)+$/); return x ? x[0] : ''; }
@@ -240,5 +256,5 @@
   /** Os arquivos antigos podem estar em Windows-1252. */
   const texto = b => { try { return new TextDecoder('utf-8', { fatal: true }).decode(b); } catch (e) { return new TextDecoder('windows-1252').decode(b); } };
 
-  return { NIVEIS, LETRAS, mascara, lerQuestoes, conferir, lerModelo, modeloLimpo, trocarFiguras, acharArquivo, figuras, resumo, lista, certaDeclarada, comentadas, temSolucao, temResposta, identidade, serve, selecionar, dividir, podeMexer, versoes, montar, zipar, abrirZip, texto, hash, semSolucao, enunciado, temAzul, incompleto };
+  return { NIVEIS, LETRAS, mascara, lerQuestoes, novaQuestao, conferir, lerModelo, modeloLimpo, trocarFiguras, acharArquivo, figuras, resumo, lista, certaDeclarada, comentadas, temSolucao, temResposta, identidade, serve, selecionar, dividir, podeMexer, versoes, montar, zipar, abrirZip, texto, hash, semSolucao, enunciado, temAzul, incompleto };
 });
