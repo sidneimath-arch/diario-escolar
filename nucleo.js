@@ -45,6 +45,9 @@
       atencao: comp.filter(a => a.risco).sort((a, b) => a.total - b.total || b.ordem - a.ordem) };
   }
 
+  /** Ordem alfabética sem acento, igual à do script (chaveNome_). */
+  const chaveNome = n => String(n).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
+  const ordenar = l => l.map((a, i) => [chaveNome(a.nome), i, a]).sort((x, y) => x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : x[1] - y[1]).map(x => x[2]);
   const acha = (t, n) => t.alunos.find(a => a.nome === n);
   const matriculaVazia = () => ({ trab: null, teste: null, prova: null, faltas: [] });
   /** Quantas notas e faltas o aluno tem. A exclusão leva essa soma: se a planilha tiver mais, ninguém é apagado sem nova confirmação. */
@@ -74,7 +77,7 @@
     return estado;
   }
   /** Estado visível = última leitura da planilha + tudo o que ainda não foi confirmado. */
-  const montar = (base, fila) => fila.reduce(aplicar, copia(base || { turmas: [] }));
+  const montar = (base, fila) => { const e = fila.reduce(aplicar, copia(base || { turmas: [] })); e.turmas.forEach(t => { if (t.alunos) t.alunos = ordenar(t.alunos); }); return e; };
   const chave = o => [o.turma, o.tipo, o.aluno, o.tri, o.campo, o.data].join('|');
   const JUNTA = ['nota', 'falta', 'conteudo', 'obs', 'param', 'peso', 'periodo'];
   const igual = (a, b) => (a === '' || a == null ? null : a) === (b === '' || b == null ? null : b);
@@ -101,5 +104,5 @@
   }
   /** "8,5" vira 8.5; vazio vira null; inválido vira undefined. */
   function lerNota(txt, max) { const s = String(txt).trim().replace(',', '.'); if (!s) return null; if (!/^\d{1,3}(\.\d{1,2})?$/.test(s)) return undefined; const n = Number(s); return n <= max + 1e-9 ? n : undefined; }
-  return { CAMPOS, calcular, aplicar, montar, enfileirar, receber, lerNota, novoId, totalTri, copia, matriculaVazia, noPeriodo, lancados };
+  return { CAMPOS, calcular, aplicar, montar, enfileirar, receber, lerNota, novoId, totalTri, copia, matriculaVazia, noPeriodo, lancados, ordenar };
 });
