@@ -8,8 +8,8 @@
   const f1 = n => n == null ? '–' : n.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }), pct = n => n == null ? '–' : Math.round(n * 100) + '%';
   const dataBR = iso => iso.split('-').reverse().join('/'), hoje = () => { const d = new Date(); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-'); };
   const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem('diario.' + k); localStorage.setItem('diario.' + k, v); } catch (e) { return null; } };
-  const ICONES = { painel: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', chamada: '<path d="M4 6l2 2 3-4M4 14l2 2 3-4M13 6h8M13 14h8M13 20h8"/>', notas: '<path d="M4 20l1-5L16 4l4 4L9 19zM14 6l4 4"/>', conteudo: '<path d="M4 5h7a2 2 0 012 2v13a2 2 0 00-2-2H4zM22 5h-7a2 2 0 00-2 2v13a2 2 0 012-2h7z"/>', consolidado: '<path d="M6 2h9l4 4v16H6zM9 11h7M9 15h7M9 19h7M9 7h3"/>', provas: '<path d="M5 2h9l5 5v15H5zM14 2v5h5M8 12l2 2-2 2M12 16h4"/>', alunos: '<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M17 5a4 4 0 010 7M19 15c2 1 3 3 3 6"/>', ajustes: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>' };
-  const SECOES = { painel: 'Painel', chamada: 'Chamada', notas: 'Notas', conteudo: 'Conteúdo', consolidado: 'Consolidado', provas: 'Provas', alunos: 'Alunos', ajustes: 'Ajustes' };
+  const ICONES = { painel: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', chamada: '<path d="M4 6l2 2 3-4M4 14l2 2 3-4M13 6h8M13 14h8M13 20h8"/>', notas: '<path d="M4 20l1-5L16 4l4 4L9 19zM14 6l4 4"/>', conteudo: '<path d="M4 5h7a2 2 0 012 2v13a2 2 0 00-2-2H4zM22 5h-7a2 2 0 00-2 2v13a2 2 0 012-2h7z"/>', diario: '<path d="M6 2h9l4 4v16H6zM9 11h7M9 15h7M9 19h7M9 7h3"/>', provas: '<path d="M5 2h9l5 5v15H5zM14 2v5h5M8 12l2 2-2 2M12 16h4"/>', alunos: '<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M17 5a4 4 0 010 7M19 15c2 1 3 3 3 6"/>', ajustes: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>' };
+  const SECOES = { painel: 'Painel', chamada: 'Chamada', notas: 'Notas', conteudo: 'Conteúdo', diario: 'Diário', provas: 'Provas', alunos: 'Alunos', ajustes: 'Ajustes' };
   let d = null, estado = { turmas: [] }, turma = null, calc = null, secao = 'painel', tri = 0, dia = null, busca = '', rede = { estado: 'parado' }, ocupado = false, adiado = false;
 
   /* ---------- estado ---------- */
@@ -48,7 +48,7 @@
   const abasTri = () => `<div class="abas" role="group" aria-label="Trimestre">${TRI.map((t, i) => `<button type="button" data-tri="${i}" aria-pressed="${i === tri}">${t}</button>`).join('')}</div>`;
   function desenhar() {
     adiado = false; const y = window.scrollY; /* sempre com o estado mais novo */
-    if (!turma && secao !== 'ajustes') tela.innerHTML = boasVindas(); else tela.innerHTML = { painel, chamada, notas, conteudo, consolidado, provas: telaProvas.html, alunos, ajustes }[secao]();
+    if (!turma && secao !== 'ajustes') tela.innerHTML = boasVindas(); else tela.innerHTML = { painel, chamada, notas, conteudo, diario, provas: telaProvas.html, alunos, ajustes }[secao]();
     window.scrollTo(0, y); const s = tela.querySelector('.dias [aria-pressed=true]'); if (s) s.parentNode.scrollLeft = s.offsetLeft - s.parentNode.clientWidth / 2;
   }
   const boasVindas = () => `<div class="cartao"><h1 class="sobe">Bem-vindo ao Diário Escolar</h1><p>Conecte o app à sua planilha uma vez, com internet. Depois ele funciona offline e envia os lançamentos quando a conexão voltar.</p>${conexao()}</div>`;
@@ -100,17 +100,31 @@
     return `<div class="linha entre sobe"><h1>Conteúdo</h1>${abasTri()}</div><section class="cartao">${datas.length ? datas.map(x => `<label class="campo sobe">${dataBR(x)}${t.dias.includes(x) ? '' : ' · sem chamada'}<textarea style="min-height:52px" rows="1" data-conteudo="${x}" maxlength="1000">${esc(t.conteudo[x] || '')}</textarea></label>`).join('') : '<p class="mudo">Adicione uma aula em Chamada para registrar o conteúdo.</p>'}</section>`;
   }
 
-  /* ---------- consolidado ---------- */
-  function consolidado() {
-    const c = N.consolidado(turma, calc), p = paisagem();
+  /* ---------- diário: folhas dos trimestres e consolidado ---------- */
+  let parte = null; const folhaAtual = () => parte == null ? String(tri) : parte;
+  function diario() {
+    const f = folhaAtual(), c = f === 'c', p = !c || paisagem();
     /* margem 0: sem espaço para o navegador escrever data, título e endereço; a folha traz a própria margem */
-    return `<style>@page{size:A4 ${p ? 'landscape' : 'portrait'};margin:0}</style><div class="linha entre sobe naoImprime"><h1>Consolidado</h1><div class="linha"><div class="abas" role="group" aria-label="Posição da folha"><button type="button" data-folha="retrato" aria-pressed="${!p}">Retrato</button><button type="button" data-folha="paisagem" aria-pressed="${p}">Paisagem</button></div><button class="bt p" type="button" data-acao="salvarPDF">Salvar PDF</button><button class="bt" type="button" data-acao="imprimir">Imprimir</button></div></div>
-    <p class="mudo naoImprime">Escola, professor, disciplina, turma, série e ano vêm de Ajustes.</p>
-    <section class="folha${p ? ' deitada' : ''}" style="--n:${Math.max(1, c.linhas.length)}"><header><img src="brasao.jpg" width="213" height="271" alt="Brasão do Estado do Rio de Janeiro"><div><h2>${esc(c.titulo)}</h2>${c.cabecalho.map(x => `<p>${esc(x)}</p>`).join('')}</div></header>
+    return `<style>@page{size:A4 ${p ? 'landscape' : 'portrait'};margin:0}</style><div class="linha entre sobe naoImprime"><h1>Diário</h1><div class="linha">${c ? `<div class="abas" role="group" aria-label="Posição da folha"><button type="button" data-folha="retrato" aria-pressed="${!p}">Retrato</button><button type="button" data-folha="paisagem" aria-pressed="${p}">Paisagem</button></div>` : ''}<button class="bt p" type="button" data-acao="salvarPDF">Salvar PDF</button><button class="bt" type="button" data-acao="imprimir">Imprimir</button></div></div>
+    <div class="diario"><div class="partes naoImprime" role="group" aria-label="Folha do diário">${['1º trimestre', '2º trimestre', '3º trimestre', 'Consolidado'].map((n, i) => { const k = i === 3 ? 'c' : String(i); return `<button type="button" data-parte="${k}" aria-pressed="${k === f}">${n}</button>`; }).join('')}</div>
+    <div class="papel"><p class="mudo naoImprime">Escola, professor, disciplina, turma, série e ano vêm de Ajustes.${c ? '' : ' Meses, aulas previstas e data vêm da planilha.'}</p>${c ? folhaConsolidado(p) : folhaTrimestre(+f)}</div></div>`;
+  }
+  const cabecalhoFolha = c => `<header><img src="brasao.jpg" width="213" height="271" alt="Brasão do Estado do Rio de Janeiro"><div><h2>${esc(c.titulo)}</h2>${c.cabecalho.map(x => `<p>${esc(x)}</p>`).join('')}</div></header>`;
+  function folhaTrimestre(i) {
+    const c = N.folhaTri(turma, calc, i), cols = c.cols.length ? c.cols : [''], cel = (x, k) => `<td class="${k}">${esc(x)}</td>`;
+    return `<section class="folha deitada tri" style="--n:${Math.max(1, c.linhas.length)}">${cabecalhoFolha(c)}
+    <div class="rola"><table class="mapa"><thead><tr><th class="e" colspan="2">${esc(c.trimestre)}</th><th colspan="${cols.length}">${esc(c.meses)}</th><th colspan="3">AVALIAÇÕES</th><th class="vira" rowspan="3"><span>TOTAL</span></th><th class="vira" rowspan="3"><span>FALTAS</span></th></tr>
+    <tr><th rowspan="2">Nº</th><th class="e" rowspan="2">Aluno</th>${cols.map(x => `<th rowspan="2" class="${x ? 'd' : 'sep'}">${x}</th>`).join('')}<th>TRAB.</th><th>TESTE</th><th>PROVA</th></tr><tr>${c.maximos.map(x => `<th class="max">${x && `máx. ${x}`}</th>`).join('')}</tr></thead>
+    <tbody>${c.linhas.map(l => `<tr>${cel(l.n, 'n')}${cel(l.nome, 'e')}${l.marcas.map((x, k) => cel(x, cols[k] ? 'd' : 'sep')).join('')}${l.notas.map(x => cel(x, 'v')).join('')}${cel(l.total, 'v t')}${cel(l.faltas, 'v')}</tr>`).join('')}</tbody></table></div>${c.linhas.length ? '' : '<p>Nenhum aluno neste trimestre.</p>'}</section>
+    <section class="folha deitada tri"><table class="conteudos"><thead><tr class="topoFolha"><td colspan="2"><b>${esc(c.titulo)} - ${esc(c.trimestre)}</b><br>${esc(c.cabecalho.join('  -  '))}</td></tr><tr><th>DATA</th><th>CONTEÚDO PROGRAMÁTICO</th></tr></thead><tbody>${c.conteudo.map(([x, t]) => `<tr><td>${x}</td><td class="e">${esc(t)}</td></tr>`).join('')}</tbody><tbody class="fim"><tr><td colspan="2">${c.conteudo.length ? '' : '<p>Nenhuma aula neste trimestre.</p>'}<div class="rodape"><div><span>AULAS PREVISTAS: ${esc(c.previstas)}</span><span>AULAS DADAS: ${esc(c.dadas)}</span><span>DATA: ${esc(c.fim)}</span></div><div class="assina"><span>PROFESSOR:<i></i></span><span>DIREÇÃO:<i></i></span></div></div></td></tr></tbody><tfoot><tr><td colspan="2"></td></tr></tfoot></table></section>`;
+  }
+  function folhaConsolidado(p) {
+    const c = N.consolidado(turma, calc);
+    return `<section class="folha${p ? ' deitada' : ''}" style="--n:${Math.max(1, c.linhas.length)}">${cabecalhoFolha(c)}
     <div class="rola"><table><thead><tr>${c.colunas.map((x, i) => `<th class="${i === 1 ? 'e' : i > 1 && i < 7 ? 'vira' : ''}"><span>${esc(x)}</span></th>`).join('')}</tr></thead><tbody>${c.linhas.map(l => `<tr>${l.map((x, i) => `<td${i === 1 ? ' class="e"' : ''}>${esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${c.linhas.length ? '' : '<p>Nenhum aluno nesta turma.</p>'}</section>`;
   }
   const paisagem = () => pref('folha') === 'paisagem';
-  const nomeArquivo = () => ['Consolidado', turma.params.turma, turma.params.disciplina, turma.params.ano].filter(Boolean).join(' - ').replace(/[\\/:*?"<>|\x00-\x1f]/g, '-');
+  const nomeArquivo = () => [folhaAtual() === 'c' ? 'Consolidado' : `Diário ${+folhaAtual() + 1}º trimestre`, turma.params.turma, turma.params.disciplina, turma.params.ano].filter(Boolean).join(' - ').replace(/[\\/:*?"<>|\x00-\x1f]/g, '-');
   function baixar(blob, nome) { const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = nome; a.click(); setTimeout(() => URL.revokeObjectURL(u), 60000); }
 
   /* ---------- alunos ---------- */
@@ -212,7 +226,7 @@
       const id = 'turma-' + N.novoId(); pref('turma', id); janela.close(); secao = 'painel'; await lancar({ tipo: 'turma', turma: id, params: p, pesos: ps, alunos: nomes }); avisar('Turma criada no aparelho. A planilha dela será criada no envio.');
     },
     exportar: () => baixar(new Blob([JSON.stringify({ formato: 'diario-escolar', versao: 1, base: d.base, fila: d.fila, problemas: d.problemas })], { type: 'application/json' }), `diario-copia-${hoje()}.json`),
-    async salvarPDF() { const c = N.consolidado(turma, calc), nome = nomeArquivo() + '.pdf', r = await fetch('brasao.jpg'); if (!r.ok) throw new Error('não encontrei o brasão. Abra o app com internet uma vez.'); baixar(new Blob([window.PDF.consolidado(c, new Uint8Array(await r.arrayBuffer()), [213, 271], paisagem())], { type: 'application/pdf' }), nome); avisar(`PDF salvo: ${nome}`); },
+    async salvarPDF() { const f = folhaAtual(), nome = nomeArquivo() + '.pdf', r = await fetch('brasao.jpg'); if (!r.ok) throw new Error('não encontrei o brasão. Abra o app com internet uma vez.'); const b = new Uint8Array(await r.arrayBuffer()), t = [213, 271]; baixar(new Blob([f === 'c' ? window.PDF.consolidado(N.consolidado(turma, calc), b, t, paisagem()) : window.PDF.trimestre(N.folhaTri(turma, calc, +f), b, t)], { type: 'application/pdf' }), nome); avisar(`PDF salvo: ${nome}`); },
     imprimir() { const t = document.title; document.title = nomeArquivo(); addEventListener('afterprint', () => { document.title = t; }, { once: true }); window.print(); },
     importar: () => $('#arquivo').click()
   };
@@ -222,6 +236,7 @@
     const b = e.target.closest('button,[data-aluno]'); if (!b) return; const s = b.dataset;
     try {
       if (s.ir) { secao = s.ir; cabecalho(); desenhar(); window.scrollTo(0, 0); tela.focus({ preventScroll: true }); }
+      else if (s.parte) { parte = s.parte; desenhar(); tela.querySelector(`[data-parte="${s.parte}"]`).focus(); }
       else if (s.folha) { pref('folha', s.folha); desenhar(); tela.querySelector(`[data-folha=${s.folha}]`).focus(); }
       else if (s.tri) { tri = +s.tri; dia = null; desenhar(); } else if (s.dia) { dia = s.dia; desenhar(); }
       else if (s.falta) { b.disabled = true; const a = turma.alunos.find(x => x.nome === s.falta), f = !a.tris[tri].faltas.includes(dia); try { await lancar({ tipo: 'falta', tri, aluno: s.falta, data: dia, valor: f, anterior: !f }, true); } finally { b.disabled = false; } if (!b.isConnected) return desenhar(); b.setAttribute('aria-pressed', f); b.lastElementChild.textContent = f ? 'Faltou' : 'Presente'; const l = naChamada(); $('#contagem').textContent = contagem(l.length, l.filter(x => x.tris[tri].faltas.includes(dia)).length); }

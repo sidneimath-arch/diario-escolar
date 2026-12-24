@@ -45,10 +45,20 @@
       atencao: comp.filter(a => a.risco).sort((a, b) => a.total - b.total || b.ordem - a.ordem) };
   }
 
+  /** Cabeçalho igual em todas as folhas do diário; pula o que estiver vazio. */
+  const cabecalhoFolha = p => ({ titulo: `DIÁRIO DE CLASSE ${p.ano}`, cabecalho: [p.escola, p.professor && `PROFESSOR: ${p.professor}`, [p.disciplina && `DISCIPLINA: ${p.disciplina}`, `TURMA: ${p.turma}`].filter(Boolean).join('  '), p.serie].map(x => String(x || '').trim()).filter(Boolean) });
+  /** Folha de um trimestre (1Trim, 2Trim, 3Trim), toda em texto. `meses`, `previstas` e `fim` são digitados na planilha e podem faltar. Em `cols`, '' separa os meses. */
+  function folhaTri(turma, calc, i) {
+    const p = turma.params, t = turma.tris[i], cols = [], num = x => eh(x) ? x.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 2 }) : '', br = d => d.split('-').reverse().join('/');
+    t.dias.forEach((x, k) => { if (k && x.slice(0, 7) !== t.dias[k - 1].slice(0, 7)) cols.push(''); cols.push(x); });
+    return Object.assign(cabecalhoFolha(p), { trimestre: `${i + 1}º TRIMESTRE`, meses: t.meses || '', cols: cols.map(d => d.slice(8)), maximos: CAMPOS.map(c => eh(t.pesos[c]) ? t.pesos[c].toLocaleString('pt-BR') : ''),
+      linhas: turma.alunos.filter(a => a.tris[i]).map((a, k) => { const m = a.tris[i]; return { n: String(k + 1), nome: a.nome, marcas: cols.map(d => d && m.faltas.includes(d) ? 'F' : ''), notas: CAMPOS.map(c => num(m[c])), total: num(totalTri(m)), faltas: String(m.faltas.filter(d => noPeriodo(a, d)).length * p.aulasDia) }; }),
+      conteudo: [...new Set([...t.dias, ...Object.keys(t.conteudo).filter(d => t.conteudo[d])])].sort().map(d => [br(d), t.conteudo[d] || '']), previstas: t.previstas || '', dadas: String(calc.tris[i].aulas), fim: t.fim || '' });
+  }
   /** Folha CONSOLIDADO da planilha: mesmo cabeçalho, mesmas colunas e "Reprovado" no lugar de "Abaixo da média". Tudo em texto, igual na tela, no papel e no PDF. */
   function consolidado(turma, calc) {
     const p = turma.params, um = x => x == null ? '' : x.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-    return { titulo: `DIÁRIO DE CLASSE ${p.ano}`, cabecalho: [p.escola, p.professor && `PROFESSOR: ${p.professor}`, [p.disciplina && `DISCIPLINA: ${p.disciplina}`, `TURMA: ${p.turma}`].filter(Boolean).join('  '), p.serie].map(x => String(x || '').trim()).filter(Boolean),
+    return { ...cabecalhoFolha(p),
       colunas: ['Nº', 'Aluno', '1Trim', '2Trim', '3Trim', 'Total', 'Faltas', 'Situação'],
       linhas: calc.alunos.map((a, i) => [String(i + 1), a.nome, ...a.tri.map(um), um(a.total), String(a.faltas), a.situacao === 'Abaixo da média' ? 'Reprovado' : a.situacao]) };
   }
@@ -112,5 +122,5 @@
   }
   /** "8,5" vira 8.5; vazio vira null; inválido vira undefined. */
   function lerNota(txt, max) { const s = String(txt).trim().replace(',', '.'); if (!s) return null; if (!/^\d{1,3}(\.\d{1,2})?$/.test(s)) return undefined; const n = Number(s); return n <= max + 1e-9 ? n : undefined; }
-  return { CAMPOS, calcular, aplicar, montar, enfileirar, receber, lerNota, novoId, totalTri, copia, matriculaVazia, noPeriodo, lancados, ordenar, consolidado };
+  return { CAMPOS, calcular, aplicar, montar, enfileirar, receber, lerNota, novoId, totalTri, copia, matriculaVazia, noPeriodo, lancados, ordenar, consolidado, folhaTri };
 });
