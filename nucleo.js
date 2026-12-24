@@ -47,8 +47,8 @@
 
   const acha = (t, n) => t.alunos.find(a => a.nome === n);
   const matriculaVazia = () => ({ trab: null, teste: null, prova: null, faltas: [] });
-  /** Só sai de vez quem foi cadastrado por engano: sem nota e sem falta em nenhum trimestre. */
-  const podeExcluir = a => a.tris.every(t => !t || (!t.faltas.length && CAMPOS.every(c => t[c] == null)));
+  /** Quantas notas e faltas o aluno tem. A exclusão leva essa soma: se a planilha tiver mais, ninguém é apagado sem nova confirmação. */
+  const lancados = a => { const r = { notas: 0, faltas: 0 }; a.tris.forEach(t => { if (t) { r.faltas += t.faltas.length; r.notas += CAMPOS.filter(c => t[c] != null).length; } }); r.soma = r.notas + r.faltas; return r; };
   /** Aplica um lançamento ao estado (altera o objeto recebido). Lançamentos sem alvo são ignorados. */
   function aplicar(estado, op) {
     if (op.tipo === 'turma') {
@@ -68,7 +68,7 @@
       case 'peso': tri.pesos[op.campo] = op.valor; break;
       case 'aluno': { let n = acha(t, op.nome); if (!n) { n = { nome: op.nome, obs: '', entrou: op.entrou || null, saiu: null, tris: [null, null, null] }; t.alunos.push(n); } op.tris.forEach(i => { if (!n.tris[i]) n.tris[i] = matriculaVazia(); }); break; }
       case 'periodo': if (a) a[op.campo] = op.valor; break;
-      case 'excluir': if (a && podeExcluir(a)) t.alunos = t.alunos.filter(x => x !== a); break;
+      case 'excluir': if (a && lancados(a).soma <= (op.lancados || 0)) t.alunos = t.alunos.filter(x => x !== a); break;
       case 'renomear': if (a && !acha(t, op.valor)) a.nome = op.valor; break;
     }
     return estado;
@@ -101,5 +101,5 @@
   }
   /** "8,5" vira 8.5; vazio vira null; inválido vira undefined. */
   function lerNota(txt, max) { const s = String(txt).trim().replace(',', '.'); if (!s) return null; if (!/^\d{1,3}(\.\d{1,2})?$/.test(s)) return undefined; const n = Number(s); return n <= max + 1e-9 ? n : undefined; }
-  return { CAMPOS, calcular, aplicar, montar, enfileirar, receber, lerNota, novoId, totalTri, copia, matriculaVazia, noPeriodo, podeExcluir };
+  return { CAMPOS, calcular, aplicar, montar, enfileirar, receber, lerNota, novoId, totalTri, copia, matriculaVazia, noPeriodo, lancados };
 });

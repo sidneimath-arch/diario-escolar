@@ -102,7 +102,7 @@
 
   /* ---------- alunos ---------- */
   function alunos() {
-    return `<div class="linha entre sobe"><h1>Alunos (${turma.alunos.length - calc.kpi.transferidos})</h1><button class="bt p" type="button" data-acao="novoAluno">Adicionar aluno</button></div><label class="campo sobe">Buscar<input type="search" id="busca" value="${esc(busca)}"></label><section class="cartao" id="lista">${listaAlunos()}</section>`;
+    return `<div class="linha entre sobe"><h1>Alunos (${turma.alunos.length - calc.kpi.transferidos})</h1><button class="bt p" type="button" data-acao="novoAluno">Adicionar aluno</button>${turma.alunos.length ? '<button class="bt r" type="button" data-acao="removerAluno">Remover aluno</button>' : ''}</div><p class="mudo">Toque no nome para ver a ficha, corrigir o nome ou registrar entrada e saída.</p><label class="campo sobe">Buscar<input type="search" id="busca" value="${esc(busca)}"></label><section class="cartao" id="lista">${listaAlunos()}</section>`;
   }
   const semAcento = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const listaAlunos = () => tabela(calc.alunos.filter(a => semAcento(a.nome).includes(semAcento(busca))));
@@ -116,15 +116,23 @@
     <h2>Entrada e saída</h2><p class="mudo">Deixe a entrada em branco se o aluno está desde o início, e a saída em branco se ele continua na turma. Os dois dias contam como dias de aula do aluno.</p>
     <div class="linha"><label class="campo">Entrou em<input type="date" name="entrou" value="${esc(a.entrou || '')}"></label><label class="campo">Saiu em (último dia)<input type="date" name="saiu" value="${esc(a.saiu || '')}"></label><button class="bt p" type="button" data-acao="salvarPeriodo" data-nome="${esc(nome)}" style="align-self:end">Salvar datas</button></div><p class="baixo" id="erroForm" role="alert"></p>
     <label class="campo sobe">Observações para o conselho<textarea data-obs="${esc(nome)}" maxlength="2000">${esc(a.obs)}</textarea></label>
-    <div class="linha"><button class="bt" type="button" data-acao="renomear" data-nome="${esc(nome)}">Corrigir nome</button>${o.tris.some(t => !t) ? `<button class="bt" type="button" data-acao="matricular" data-nome="${esc(nome)}">Incluir nos trimestres que faltam</button>` : ''}${N.podeExcluir(o) ? `<button class="bt r" type="button" data-acao="excluirAluno" data-nome="${esc(nome)}">Excluir aluno</button>` : ''}</div>`;
+    <div class="linha"><button class="bt" type="button" data-acao="renomear" data-nome="${esc(nome)}">Corrigir nome</button>${o.tris.some(t => !t) ? `<button class="bt" type="button" data-acao="matricular" data-nome="${esc(nome)}">Incluir nos trimestres que faltam</button>` : ''}<button class="bt r" type="button" data-acao="removerAluno" data-nome="${esc(nome)}">Remover aluno</button></div>`;
     if (!janela.open) janela.showModal();
+  }
+  const qtd = (n, um, varios) => `${n} ${n === 1 ? um : varios}`, oQueTem = l => [l.notas && qtd(l.notas, 'nota', 'notas'), l.faltas && qtd(l.faltas, 'dia de falta', 'dias de falta')].filter(Boolean).join(' e ');
+  /** Duas saídas: registrar que saiu (guarda tudo) ou apagar de vez. */
+  function janelaRemover(nome) {
+    const a = turma.alunos.find(x => x.nome === nome), l = a && N.lancados(a);
+    formulario(`<div class="linha entre sobe"><h1>Remover aluno</h1><button class="bt" type="button" data-acao="fechar">Cancelar</button></div><label class="campo sobe">Qual aluno?<select id="quem"><option value="">Escolha o aluno</option>${turma.alunos.map(x => `<option value="${esc(x.nome)}"${x === a ? ' selected' : ''}>${esc(x.nome)}</option>`).join('')}</select></label>${a ? `
+    <section class="cartao"><h2>Saiu da turma</h2>${a.saiu ? `<p>A saída já está registrada em ${dataBR(a.saiu)}. Notas e faltas continuam guardadas.</p>` : `<p class="mudo">Some da chamada depois do último dia e fica fora da média do ano. Notas e faltas continuam guardadas.</p><div class="linha"><label class="campo">Último dia na turma<input type="date" name="saiu" value="${hoje()}"></label><button class="bt p" type="button" data-acao="registrarSaida" data-nome="${esc(nome)}" style="align-self:end">Registrar saída</button></div>`}<p class="baixo" id="erroForm" role="alert"></p></section>
+    <section class="cartao"><h2>Apagar de vez</h2><p class="mudo">${l.soma ? `Apaga também ${oQueTem(l)}, e as médias da turma mudam.` : 'Este aluno não tem nota nem falta.'} Não dá para desfazer pelo app.</p><button class="bt r" type="button" data-acao="excluirAluno" data-nome="${esc(nome)}">Apagar aluno</button></section>` : ''}`);
   }
   function formulario(html) { janela.innerHTML = html; if (!janela.open) janela.showModal(); }
 
   /* ---------- ajustes ---------- */
   const conexao = () => `<label class="campo sobe">Código de conexão<input id="codigo" type="password" autocomplete="off" spellcheck="false" placeholder="Cole aqui o código"></label><button class="bt p" type="button" data-acao="conectar">Conectar</button><p class="mudo" style="margin-top:10px">Na planilha, abra o menu Diário App e escolha Ver código de conexão.</p>`;
-  const descreve = o => { const q = o.aluno || o.nome || (o.params && o.params.turma) || ''; return [{ nota: NOMES[o.campo], falta: 'Chamada', dia: 'Aula', conteudo: 'Conteúdo', obs: 'Observação', param: 'Dados da turma', peso: 'Pontuação máxima', aluno: 'Novo aluno', periodo: o.campo === 'saiu' ? 'Data de saída' : 'Data de entrada', excluir: 'Excluir aluno', renomear: 'Nome', turma: 'Nova turma' }[o.tipo], q, o.tri != null ? TRI[o.tri] : '', o.data ? dataBR(o.data) : ''].filter(Boolean).join(' · '); };
-  const mostra = (o, v) => o.tipo === 'falta' ? (v ? 'Faltou' : 'Presente') : v == null || v === '' ? 'em branco' : o.tipo === 'periodo' ? dataBR(String(v)) : typeof v === 'number' ? fmt(v, 0) : typeof v === 'boolean' ? (v ? 'adicionar' : 'remover') : String(v);
+  const descreve = o => { const q = o.aluno || o.nome || (o.params && o.params.turma) || ''; return [{ nota: NOMES[o.campo], falta: 'Chamada', dia: 'Aula', conteudo: 'Conteúdo', obs: 'Observação', param: 'Dados da turma', peso: 'Pontuação máxima', aluno: 'Novo aluno', periodo: o.campo === 'saiu' ? 'Data de saída' : 'Data de entrada', excluir: 'Apagar aluno', renomear: 'Nome', turma: 'Nova turma' }[o.tipo], q, o.tri != null ? TRI[o.tri] : '', o.data ? dataBR(o.data) : ''].filter(Boolean).join(' · '); };
+  const mostra = (o, v) => o.tipo === 'excluir' ? v || 'apagar o aluno' : o.tipo === 'falta' ? (v ? 'Faltou' : 'Presente') : v == null || v === '' ? 'em branco' : o.tipo === 'periodo' ? dataBR(String(v)) : typeof v === 'number' ? fmt(v, 0) : typeof v === 'boolean' ? (v ? 'adicionar' : 'remover') : String(v);
   function ajustes() {
     const p = turma && turma.params, campo = (k, r, t = 'text') => `<label class="campo">${r}<input data-param="${k}" type="${t}" ${t === 'number' ? 'step="any"' : 'maxlength="200"'} value="${esc(k === 'freqMin' ? Math.round(p[k] * 100) : p[k])}"></label>`;
     return `<h1 class="sobe">Ajustes</h1>
@@ -170,7 +178,17 @@
       const o = turma.alunos.find(x => x.nome === n), fora = o.tris.reduce((s, t) => s + (t ? t.faltas.filter(x => !N.noPeriodo(o, x)).length : 0), 0);
       avisar('Datas salvas.' + (fora ? ` ${fora === 1 ? '1 dia de falta fora do período deixa' : fora + ' dias de falta fora do período deixam'} de contar.` : '')); abrirAluno(n);
     },
-    async excluirAluno(b) { const n = b.dataset.nome; if (!confirm(`Excluir ${n} da turma? Use só para cadastro feito por engano. Se o aluno saiu da escola, preencha "Saiu em". A exclusão não pode ser desfeita.`)) return; janela.close(); await lancar({ tipo: 'excluir', aluno: n }); },
+    removerAluno: b => janelaRemover(b.dataset.nome || ''),
+    async registrarSaida(b) {
+      const n = b.dataset.nome, a = turma.alunos.find(x => x.nome === n), v = lerData('saiu'), e = !v ? 'Confira a data de saída.' : a.entrou && v < a.entrou ? 'A saída não pode ser antes da entrada.' : v > hoje() ? 'A data de saída ainda não chegou. Registre no dia em que o aluno sair.' : '';
+      if (e) return void ($('#erroForm').textContent = e);
+      janela.close(); await lancar({ tipo: 'periodo', aluno: n, campo: 'saiu', valor: v, anterior: a.saiu || null }); avisar(`Saída de ${n} registrada em ${dataBR(v)}.`);
+    },
+    async excluirAluno(b) {
+      const n = b.dataset.nome, l = N.lancados(turma.alunos.find(x => x.nome === n));
+      if (!confirm(`Apagar ${n} da turma ${turma.params.turma}?${l.soma ? ` ${oQueTem(l)} também ${l.soma === 1 ? 'será apagado' : 'serão apagados'}, no app e na planilha.` : ''} Não dá para desfazer pelo app.`)) return;
+      janela.close(); await lancar({ tipo: 'excluir', aluno: n, lancados: l.soma }); avisar(`${n} foi apagado da turma.`);
+    },
     async matricular(b) { const n = b.dataset.nome, a = turma.alunos.find(x => x.nome === n); await lancar({ tipo: 'aluno', nome: n, tris: [0, 1, 2].filter(i => !a.tris[i]) }); abrirAluno(n); },
     async renomear(b) { const n = b.dataset.nome, novo = (prompt('Nome correto:', n) || '').trim().toUpperCase(); if (!novo || novo === n) return; if (turma.alunos.some(a => a.nome === novo)) return avisar('Já existe um aluno com esse nome.'); await lancar({ tipo: 'renomear', aluno: n, valor: novo }); abrirAluno(novo); },
     async salvarTurma() {
@@ -189,7 +207,7 @@
       if (s.ir) { secao = s.ir; cabecalho(); desenhar(); window.scrollTo(0, 0); tela.focus({ preventScroll: true }); }
       else if (s.tri) { tri = +s.tri; dia = null; desenhar(); } else if (s.dia) { dia = s.dia; desenhar(); }
       else if (s.falta) { b.disabled = true; const a = turma.alunos.find(x => x.nome === s.falta), f = !a.tris[tri].faltas.includes(dia); try { await lancar({ tipo: 'falta', tri, aluno: s.falta, data: dia, valor: f, anterior: !f }, true); } finally { b.disabled = false; } if (!b.isConnected) return desenhar(); b.setAttribute('aria-pressed', f); b.lastElementChild.textContent = f ? 'Faltou' : 'Presente'; const l = naChamada(); $('#contagem').textContent = contagem(l.length, l.filter(x => x.tris[tri].faltas.includes(dia)).length); }
-      else if (s.resolver) { const x = d.problemas.find(p => p.op.id === s.resolver); usar(await A.mutar(y => { const op = Object.assign({}, x.op, { id: N.novoId(), incerto: undefined }); if (x.estado === 'conflito') { op.anterior = x.atual; op.faltas = 99; } return { problemas: y.problemas.filter(p => p.op.id !== s.resolver), fila: s.como === 'app' ? N.enfileirar(y.fila, op) : y.fila }; })); cabecalho(); desenhar(); agendar(300); }
+      else if (s.resolver) { const x = d.problemas.find(p => p.op.id === s.resolver); usar(await A.mutar(y => { const op = Object.assign({}, x.op, { id: N.novoId(), incerto: undefined }); if (x.estado === 'conflito') { op.anterior = x.atual; op.faltas = 99; op.lancados = 9999; } return { problemas: y.problemas.filter(p => p.op.id !== s.resolver), fila: s.como === 'app' ? N.enfileirar(y.fila, op) : y.fila }; })); cabecalho(); desenhar(); agendar(300); }
       else if (s.acao) await acoes[s.acao](b); else if (s.aluno) abrirAluno(s.aluno); else if (b.id === 'estado') { secao = 'ajustes'; cabecalho(); desenhar(); window.scrollTo(0, 0); }
     } catch (err) { console.error(err); avisar('Algo deu errado: ' + err.message); }
   });
@@ -197,6 +215,7 @@
     const i = e.target, s = i.dataset; const ruim = m => { i.setAttribute('aria-invalid', 'true'); avisar(m); }, bom = () => i.removeAttribute('aria-invalid');
     try {
       if (i.id === 'turma') { pref('turma', i.value); usar(d); dia = null; escolherTri(); cabecalho(); desenhar(); }
+      else if (i.id === 'quem') { janelaRemover(i.value); $('#quem').focus(); }
       else if (s.nota) { const nome = i.closest('tr').dataset.linha, a = turma.alunos.find(x => x.nome === nome), max = turma.tris[tri].pesos[s.nota], v = N.lerNota(i.value, max); if (v === undefined) return ruim(`Nota inválida: use de 0 a ${fmt(max, 0)}, com até 2 casas. Não foi salva.`); bom(); const ant = a.tris[tri][s.nota]; if (ant !== v) await lancar({ tipo: 'nota', aluno: nome, tri, campo: s.nota, valor: v, anterior: ant }, true); i.value = v == null ? '' : String(v).replace('.', ','); i.closest('tr').querySelector('[data-total]').innerHTML = total(turma.alunos.find(x => x.nome === nome)); }
       else if (s.conteudo) { const ant = turma.tris[tri].conteudo[s.conteudo] || '', v = i.value.replace(/\s*\n\s*/g, ' ').trim(); if (v !== ant) await lancar({ tipo: 'conteudo', tri, data: s.conteudo, valor: v, anterior: ant }, true); }
       else if (s.obs) { const a = turma.alunos.find(x => x.nome === s.obs), v = i.value.replace(/\r/g, '').trim(); if (v !== (a.obs || '')) await lancar({ tipo: 'obs', aluno: s.obs, valor: v, anterior: a.obs || '' }, true); }
